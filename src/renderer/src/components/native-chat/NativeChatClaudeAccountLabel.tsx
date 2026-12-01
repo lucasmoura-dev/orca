@@ -1,8 +1,8 @@
 import { UserRound } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
-import { cn } from '@/lib/utils'
-import { useAppStore } from '@/store'
+import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store/index'
 import type { AgentSessionClaudeAccount } from '../../../../shared/claude-account-choice'
 
 /** The Claude account a pinned chat runs on; it never follows the status bar's selection. */

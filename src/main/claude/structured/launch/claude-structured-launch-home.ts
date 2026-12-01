@@ -1,9 +1,9 @@
 import { join } from 'node:path'
-import type { ClaudeProfileRouter } from '../../../claude-accounts/claude-profile-router'
+import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
-import { prepareClaudeLaunchAccount } from '../../claude-launch-account'
-import type { LegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/agent-session-account-home'
+import { prepareClaudeLaunchAccount } from './claude-launch-account'
+import type { LegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { claudeAccountChoiceOf } from '../../../../shared/claude-account-choice'
 
 /** Use the chat's pinned account, else follow the selection, and pin its environment for this launch. */

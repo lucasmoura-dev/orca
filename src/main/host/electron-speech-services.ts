@@ -2,6 +2,8 @@ import { net } from 'electron'
 import { cloudModelReadiness } from '../speech/cloud-model-readiness'
 import { ModelManager } from '../speech/model-manager'
 import { SttService } from '../speech/stt-service'
+import { createSttGpuPolicy } from '../speech/stt-gpu-failure-marker'
+import { spawnSttWorkerWithCpuFallback } from '../speech/stt-worker-cpu-fallback'
 import { spawnSttUtilityProcess } from '../speech/stt-worker-utility-process'
 import type { SpeechServiceFactories } from '../speech/speech-runtime-service'
 import type {
@@ -46,6 +48,12 @@ export const electronSpeechServiceFactories: SpeechServiceFactories = {
       openElectronSpeechDownloadRequest,
       cloudModelReadiness(readSelfHostedTranscription)
     ),
-  createSttService: (models, readSelfHostedTranscription) =>
-    new SttService(models, spawnSttUtilityProcess, readSelfHostedTranscription)
+  createSttService: (models, gpuEnabled, readSelfHostedTranscription) => {
+    const gpu = createSttGpuPolicy(models.getModelsDir(), gpuEnabled)
+    return new SttService(
+      models,
+      () => spawnSttWorkerWithCpuFallback(spawnSttUtilityProcess, gpu),
+      readSelfHostedTranscription
+    )
+  }
 }

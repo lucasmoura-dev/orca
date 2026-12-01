@@ -17,7 +17,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { GripVertical } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { QueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import type { QueuedMessageReorder } from './use-structured-agent-session-queued-reorder'
@@ -31,6 +31,7 @@ export type QueuedMessageDragPresentation = {
 
 type Props = {
   cards: QueuedMessageCard[]
+  allCards: QueuedMessageCard[]
   reorder?: QueuedMessageReorder
   renderCard: (card: QueuedMessageCard, drag?: QueuedMessageDragPresentation) => ReactNode
 }
@@ -47,7 +48,7 @@ export function NativeChatQueuedMessageRows(props: Props): ReactNode {
     return props.cards.map((card) => props.renderCard(card))
   }
   // A changed membership or host cancels a drag; order publications keep stable row identities.
-  const membership = props.cards
+  const membership = props.allCards
     .map((card) => card.messageId)
     .sort()
     .join('\u0000')
@@ -65,6 +66,7 @@ function SortableQueuedMessages({
   reorder,
   renderCard
 }: Props & { reorder: QueuedMessageReorder }): React.JSX.Element {
+  const t = useTranslate()
   const mounted = useRef(false)
   useLayoutEffect(() => {
     mounted.current = true
@@ -73,7 +75,7 @@ function SortableQueuedMessages({
     }
   }, [])
   const sensors = useSensors(useSensor(PointerSensor, pointerOptions))
-  const reorderHint = translate(
+  const reorderHint = t(
     'components.native-chat.queuedMessages.reorderHint',
     'Drag to reorder, or use the Up and Down arrow keys.'
   )
@@ -176,31 +178,33 @@ function QueuedMessagePresentation({
   insertion: QueuedMessageDragPresentation['insertion']
   sortable: ReturnType<typeof useSortable>
 }): ReactNode {
+  const t = useTranslate()
   const renderer = useContext(QueuedMessageRenderer)
   if (!renderer) {
     throw new Error('Queued message renderer is missing')
   }
+  const { setNodeRef, setActivatorNodeRef, transform, transition, attributes, listeners } = sortable
   const movable = card.hold !== 'sending'
-  const label = translate('components.native-chat.queuedMessages.reorderMessage', 'Reorder message')
+  const label = t('components.native-chat.queuedMessages.reorderMessage', 'Reorder message')
   return renderer.renderCard(card, {
-    rowRef: sortable.setNodeRef,
+    rowRef: setNodeRef,
     rowStyle: {
-      transform: CSS.Transform.toString(sortable.transform),
-      transition: sortable.transition
+      transform: CSS.Transform.toString(transform),
+      transition
     },
     insertion,
     grip: movable ? (
-      <span className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/queued:opacity-100 group-focus-within/queued:opacity-100 [@media(hover:none)]:opacity-100">
+      <span className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/queued:opacity-100 group-has-[:focus-visible]/queued:opacity-100 [@media(hover:none)]:opacity-100">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               type="button"
               variant="ghost"
               size="icon-xs"
-              ref={sortable.setActivatorNodeRef}
+              ref={setActivatorNodeRef}
               className="h-7 w-5 cursor-grab touch-none active:cursor-grabbing"
-              {...sortable.attributes}
-              {...sortable.listeners}
+              {...attributes}
+              {...listeners}
               aria-label={label}
               aria-keyshortcuts="ArrowUp ArrowDown"
               aria-disabled={pending}
@@ -225,7 +229,7 @@ function QueuedMessagePresentation({
             </Button>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={4}>
-            {translate(
+            {t(
               'components.native-chat.queuedMessages.reorderHint',
               'Drag to reorder, or use the Up and Down arrow keys.'
             )}

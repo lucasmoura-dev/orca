@@ -3,7 +3,7 @@ import { NativeChatInteractiveCard } from './NativeChatInteractiveCard'
 import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
 import { NativeChatFileLinkExistenceContext } from '../links/actions/native-chat-file-link-existence'
 import { NativeChatLinkClickContext } from '../links/actions/native-chat-link-click-context'
-import type { NativeChatInteractiveSend } from '../use-native-chat-interactive-send'
+import type { NativeChatInteractiveSend } from '../session/terminal/send/use-native-chat-interactive-send'
 
 const send: NativeChatInteractiveSend = {
   sendAnswer: () => ({ settleAfterMs: 0 }),
@@ -56,6 +56,57 @@ export const terminalPlanLinks = defineFixture({
             }}
             send={send}
             onDismiss={() => {}}
+          />
+        </div>
+      </NativeChatLinkClickContext>
+    </NativeChatFileLinkExistenceContext.Provider>
+  )
+})
+
+// An OMP ask in a terminal-backed chat: its questions read as text and are answered in the terminal.
+export const terminalOmpAsk = defineFixture({
+  width: 720,
+  render: () => (
+    <NativeChatFileLinkExistenceContext.Provider value={linkExistence}>
+      <NativeChatLinkClickContext value={preventLinkDefault}>
+        <div
+          className="native-chat-appearance bg-chat-canvas p-4"
+          style={nativeChatAppearanceStyle({})}
+        >
+          <NativeChatInteractiveCard
+            card={{
+              kind: 'question',
+              prompt: {
+                questions: [
+                  {
+                    question: 'Which branch should the rebase start from?',
+                    multiSelect: false,
+                    options: [
+                      { label: 'release/next, the branch the plan names', recommended: true },
+                      { label: 'main', description: 'Drops the staged release commits' }
+                    ]
+                  },
+                  {
+                    question:
+                      'What should happen to the worker still editing src/main/pi/omp-plan-review-source.ts?',
+                    multiSelect: false,
+                    options: [
+                      { label: 'Stop it now and rerun it after the rebase', recommended: true },
+                      { label: 'Let it finish, then rebase' }
+                    ]
+                  },
+                  {
+                    question: 'Anything else to change in the plan?',
+                    multiSelect: false,
+                    options: []
+                  }
+                ]
+              }
+            }}
+            send={send}
+            onDismiss={() => {}}
+            requiresTerminal
+            onAnswerInTerminal={() => {}}
           />
         </div>
       </NativeChatLinkClickContext>

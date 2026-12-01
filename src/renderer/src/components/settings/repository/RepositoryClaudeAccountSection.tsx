@@ -1,11 +1,14 @@
 import { useId, useMemo } from 'react'
-import type { Repo } from '../../../../../shared/repo-types'
-import { CLAUDE_SYSTEM_DEFAULT_ACCOUNT_ID } from '../../../../../shared/repo-types'
-import { getRepoExecutionHostId, parseExecutionHostId } from '../../../../../shared/execution-host'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import { CLAUDE_SYSTEM_DEFAULT_ACCOUNT_ID } from '../../../../../shared/repository/repo-types'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import { useProviderAccountList } from '@/components/status-bar/use-provider-account-list'
+import { useProviderAccountList } from '@/components/status-bar/accounts/use-provider-account-list'
 import { emptyClaudeAccountsState } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../search/settings-search-keywords'

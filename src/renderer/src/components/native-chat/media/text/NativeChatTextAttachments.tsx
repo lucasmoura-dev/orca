@@ -1,4 +1,4 @@
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { createContext, useCallback, useContext, useState, useMemo, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -6,7 +6,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import {
   nativeChatTextAttachmentPaths,
   chatTextAttachmentName
-} from '../../../../../../shared/native-chat-text-attachment-references'
+} from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { NativeChatTextAttachmentPreview } from './NativeChatTextAttachmentPreview'
 import { NativeChatMarkdownImageOwnerContext } from '../images/native-chat-markdown-image-owner'
 
@@ -73,10 +73,15 @@ function AttachmentButton({
   path: string
   runtimeContext?: RuntimeFileOperationArgs | null
 }) {
+  const t = useTranslate()
   useUiLanguageRevision()
   const [open, setOpen] = useState(false)
   const opener = useContext(NativeChatTextAttachmentOpener)
   const visible = useContext(NativeChatMarkdownImageOwnerContext)?.isVisible ?? true
+  const name = chatTextAttachmentName(
+    path,
+    t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
+  )
   if (open && !visible) {
     setOpen(false)
   }
@@ -86,12 +91,11 @@ function AttachmentButton({
         type="button"
         variant="outline"
         size="sm"
+        className="max-w-full"
+        title={name}
         onClick={() => visible && (opener ? opener(path) : setOpen(true))}
       >
-        {chatTextAttachmentName(
-          path,
-          translate('components.native-chat.composer.pastedTextLabel', 'Pasted text')
-        )}
+        <span className="truncate">{name}</span>
       </Button>
       {open && visible ? (
         <NativeChatTextAttachmentPreview

@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { ClaudeAccountChoice } from '../../../../../shared/claude-account-choice'
-import { CLAUDE_SYSTEM_DEFAULT_ACCOUNT_ID } from '../../../../../shared/repo-types'
+import { CLAUDE_SYSTEM_DEFAULT_ACCOUNT_ID } from '../../../../../shared/repository/repo-types'
 import { AgentChoiceMenu } from './AgentChoiceMenu'
 import {
   claudeLaunchAccountChoice,
@@ -26,7 +26,8 @@ export function ClaudeLaunchAccountRow({
     return null
   }
   return (
-    <AgentChoiceMenu
+    <div className="shrink-0 border-t border-border px-2.5 py-1.5">
+      <AgentChoiceMenu
       label={translate('agentPicker.claudeAccount.label', 'Account')}
       row
       value={value ? claudeLaunchAccountValue(value) : launchAccounts.inherited}
@@ -45,6 +46,7 @@ export function ClaudeLaunchAccountRow({
       }))}
       disabled={disabled}
       onChange={(next) => onChange(claudeLaunchAccountChoice(next))}
-    />
+      />
+    </div>
   )
 }

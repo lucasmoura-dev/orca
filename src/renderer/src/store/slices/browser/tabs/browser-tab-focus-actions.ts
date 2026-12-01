@@ -6,9 +6,12 @@ import type {
 } from '../browser-slice-contract'
 import { findWorkspace } from '../pages/browser-page-records'
 import { restoreRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
-import { isLocalBrowserPageOwner } from '../hosts/browser-host-state'
-import type { BrowserWorkspace } from '../../../../../../shared/browser-workspace-types'
-import { afterPendingEntityTabs, hasPendingEntityTab } from '@/runtime/layout-owner-pending-tabs'
+import { isDesktopActiveTrackedBrowserPage } from '../hosts/browser-host-state'
+import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import {
+  afterPendingEntityTabs,
+  hasPendingEntityTab
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 
 export function createBrowserTabFocusActions(
   set: BrowserSliceSet,
@@ -137,10 +140,12 @@ export function createBrowserTabFocusActions(
         : undefined
       if (
         workspace?.activePageId &&
-        isLocalBrowserPageOwner(
+        isDesktopActiveTrackedBrowserPage(
           get(),
           workspace.worktreeId,
-          activePage?.browserRuntimeEnvironmentId
+          workspace.activePageId,
+          activePage?.browserRuntimeEnvironmentId,
+          { scopeWorktreeId: targetWorktreeId ?? workspace.worktreeId }
         ) &&
         typeof window !== 'undefined' &&
         window.api?.browser

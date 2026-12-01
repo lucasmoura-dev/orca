@@ -1,12 +1,13 @@
+import type { TerminalOutputCadence } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { webTerminalPlacementParentTabId } from '@/runtime/hosted-terminals/placement/web-session-terminal-placement'
-import { pairedAgentLaunchInputs } from '@/lib/paired-agent-launch-inputs'
+import { pairedAgentLaunchInputs } from '@/lib/agent-session/launch/routing/paired-agent-launch-inputs'
 import {
   agentSessionCreateCapabilities,
   agentSessionCreateRequest,
   createAgentSessionTrustWorktreeOptions
 } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-create-request'
-import { beginAgentStartupDeliveryAttempt } from '@/lib/agent-startup-delayed-delivery'
+import { beginAgentStartupDeliveryAttempt } from '@/lib/agent-session/launch/startup/agent-startup-delayed-delivery'
 import {
   planHostedAgentPrompt,
   hostedAgentPromptHostFacts,
@@ -19,14 +20,18 @@ import { REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE } from './remote-runtime-
 import { terminalLaunchFacts } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { readTerminalSpawnDeferral } from '../../../../../../shared/host-spawn-admission'
+import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { remoteRestoreSpawnIntentParams } from '../../../../runtime/hosted-terminals/restoration/remote-restore-spawn-intent'
-import { createAgentSessionKeyboardOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-keyboard-capability'
-import { agentProviderSessionForHostEnsure } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-ensure-provider-session'
+import { createAgentSessionTerminalOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-terminal-options'
+import {
+  agentProviderSessionForHostEnsure,
+  restoreSourcePaneOptions
+} from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-ensure-provider-session'
 import { createRemoteRuntimeDisconnectedInputGrace } from './input/remote-runtime-disconnected-input-grace'
 import {
   createRemoteRuntimeRecoveryInputHold,
-  type RemoteRuntimeInputEndpoint
+  type RemoteRuntimeInputEndpoint,
+  type RestoredInputExpectation
 } from './input/remote-runtime-recovery-input-hold'
 import {
   createRemoteRuntimeInputJournal,
@@ -37,7 +42,7 @@ import type { TerminalInputKind } from '../../../../../../shared/terminal/input/
 import { isSshSignInPendingTerminalError } from '../../errors/terminal-ssh-sign-in-error'
 import { terminalCreateThemeParams } from '../../appearance/terminal-view-attributes-publisher'
 /* eslint-disable max-lines -- Why: remote PTY transport keeps lifecycle, JSON fallback, and binary stream wiring together so reconnect/destroy ordering stays testable as one behavior surface. */
-import type { RuntimeRpcResponse } from '../../../../../../shared/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   isRuntimeRpcQueueOverloadError,
@@ -46,21 +51,21 @@ import {
 import type {
   RuntimeCreateAgentSessionResult,
   RuntimeEnsureAgentSessionResult
-} from '../../../../../../shared/agent-session/agent-session-host-authority'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
-import type { TabActivationIntent } from '../../../../../../shared/tab-activation-intent'
-import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../../shared/runtime-mobile-session-tab-contracts'
+} from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { TabActivationIntent } from '../../../../../../shared/workspace-layout/tab-groups/tab-activation-intent'
+import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeStatus
-} from '../../../../../../shared/runtime-session-contracts'
-import type { RuntimeTerminalCreate } from '../../../../../../shared/runtime-terminal-create-contract'
+} from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalCreate } from '../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type {
   RuntimeTerminalResolvePane,
   RuntimeTerminalShow
-} from '../../../../../../shared/runtime-terminal-contracts'
-import type { RuntimeTerminalSend } from '../../../../../../shared/runtime-terminal-send-contract'
-import { SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY } from '../../../../../../shared/protocol-version'
+} from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalSend } from '../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import { SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import { TERMINAL_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY } from '../../../../../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { agentResumeHostAuthorityCapability } from '../../../../runtime/hosted-terminals/creation/agent-launch/agent-resume-host-authority-capability'
 import {
@@ -75,7 +80,7 @@ import type {
   PtyTransportRecoveryState
 } from '../pty-transport-types'
 import { createPtyOutputProcessor } from '../output/pty-output-processor'
-import { localizeWslDistroHoldText } from '@/lib/wsl-distro-hold-copy'
+import { localizeWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
 import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
 import {
   RuntimeRpcCallError,
@@ -105,7 +110,7 @@ import type { RemoteRuntimeSnapshotOutcome } from '../../../../runtime/hosted-te
 import {
   toRuntimeTerminalWorktreeSelector,
   toRuntimeWorktreeSelector
-} from '../../../../runtime/runtime-worktree-selector'
+} from '../../../../runtime/rpc/targets/runtime-worktree-selector'
 import {
   createRemoteRuntimePtyTextBatcher,
   createRemoteRuntimeViewportBatcher
@@ -114,25 +119,29 @@ import { RemoteRuntimePtyRecoveryState } from './recovery/remote-runtime-pty-rec
 import { REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS } from './recovery/remote-runtime-pty-recovery-limits'
 import { registerRemoteRuntimePtyControlReadyReviver } from './recovery/remote-runtime-pty-control-ready-revivers'
 import type { RemoteRuntimePtyRecoveryPhase } from './recovery/remote-runtime-pty-recovery-state'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   createAgentSessionCreateOperation,
   withAgentSessionCreateOperationId
 } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-create-operation'
-import { replaceFitOverridePtyId, setFitOverride } from '@/lib/pane-manager/mobile-fit-overrides'
+import {
+  replaceFitOverridePtyId,
+  setFitOverride
+} from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { replaceDriverPtyId, setDriverForPty } from '@/lib/pane-manager/mobile-driver-state'
 import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId,
   toWebTerminalSurfaceTabId
 } from '../../../../../../shared/workspace-layout/terminal-surface-id'
-import { listRemoteRuntimeSessionTabsAfterCurrentInFlight } from '@/runtime/remote-runtime-session-tabs-inflight'
+import { listRemoteRuntimeSessionTabsAfterCurrentInFlight } from '@/runtime/web-session-tabs-sync/inventory/remote-runtime-session-tabs-inflight'
 import { subscribeAcceptedWebSessionTerminalHandle } from '@/runtime/web-session-tabs-sync/terminal-handles/web-session-terminal-handle-events'
-import { hostSnapshotAffirmsWorktreeContents } from '@/runtime/host-session-snapshot-authority'
+import { hostSnapshotAffirmsWorktreeContents } from '../../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { runRemoteAgentSessionLaunch } from '@/runtime/hosted-terminals/creation/agent-launch/remote-agent-session-launch'
 import { useAppStore } from '@/store/index'
-import { recordWebAgentSessionHandoff } from '@/runtime/web-agent-session-handoff'
-import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-runtime-session-snapshot'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { recordWebAgentSessionHandoff } from '@/runtime/hosted-terminals/creation/agent-launch/web-agent-session-handoff'
+import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import {
   bufferPtyShutdownData,
   bufferPtyShutdownReplayData,
@@ -248,6 +257,7 @@ export function createRemoteRuntimePtyTransport(
     launchConfig,
     resumeProviderSession,
     resumeOrigin,
+    resumeSourcePaneKey,
     launchToken,
     launchAgent,
     terminalColorQueryReplies,
@@ -300,6 +310,7 @@ export function createRemoteRuntimePtyTransport(
   let multiplexedStream: RemoteRuntimeMultiplexedTerminal | null = null
   let multiplexedStreamHandle: string | null = null
   let desiredOutputPaused = false
+  let desiredOutputCadence: TerminalOutputCadence = 'focused'
   let desiredViewport: { cols: number; rows: number } | null = null
   let storedCallbacks: Parameters<PtyTransport['connect']>[0]['callbacks'] = {}
   const surfacedErrorMessages = new Set<string>()
@@ -373,6 +384,8 @@ export function createRemoteRuntimePtyTransport(
     }
   })
   let isFirstConnect = true
+  // The attach whose pre-bind typing settles the moment it binds, before held keys release.
+  let bindExpectation: RestoredInputExpectation | null = null
   let heldInputRelease: {
     stream: RemoteRuntimeMultiplexedTerminal
     waitingForValidation: boolean
@@ -625,7 +638,10 @@ export function createRemoteRuntimePtyTransport(
   const terminalCreateMutationId = createBrowserUuid()
   // Replay one stable host operation after lost responses so reconnect cannot launch a second agent.
   const agentCreateOperation = createAgentSessionCreateOperation()
-  const agentKeyboardOptions = createAgentSessionKeyboardOptions(terminalKittyKeyboardProtocol)
+  const agentTerminalOptions = createAgentSessionTerminalOptions(
+    terminalKittyKeyboardProtocol,
+    terminalColorQueryReplies
+  )
   const outputProcessor = createPtyOutputProcessor({
     onTitleChange,
     onBell,
@@ -1341,6 +1357,7 @@ export function createRemoteRuntimePtyTransport(
     remotePtyId = toRemoteRuntimePtyId(hostHandle, currentRuntimeEnvironmentId)
     registerShutdownHandlers(remotePtyId)
     connected = true
+    settleBindExpectation(hostHandle)
     desiredViewport = {
       cols: options.cols ?? 80,
       rows: options.rows ?? 24
@@ -1651,6 +1668,7 @@ export function createRemoteRuntimePtyTransport(
       return undefined
     }
     connected = true
+    settleBindExpectation(terminal.handle)
     desiredViewport = {
       cols: options.cols ?? 80,
       rows: options.rows ?? 24
@@ -2003,6 +2021,20 @@ export function createRemoteRuntimePtyTransport(
     return inputKind !== 'query-reply' && shouldHoldInput()
   }
 
+  function settleBindExpectation(boundHandle: string): void {
+    const pending = bindExpectation
+    bindExpectation = null
+    if (!pending) {
+      return
+    }
+    if (pending.endpoint && pending.endpoint.handle !== boundHandle) {
+      // Why: keys typed at the old screen never reach its replacement (#10065); dropping them here shows the notice.
+      inputBatcher.clear()
+      discardPendingInput()
+    }
+    recoveryInputHold.settleExpectation(pending, true)
+  }
+
   // Why: only a connect naming this transport's own remote id restores a terminal typing may reach.
   function restoredInputEndpoint(sessionId: string | undefined): RemoteRuntimeInputEndpoint | null {
     const restoredHandle = sessionId ? getRemoteRuntimeTerminalHandle(sessionId) : null
@@ -2276,11 +2308,22 @@ export function createRemoteRuntimePtyTransport(
     return true
   }
 
-  const inputBatcher = createRemoteRuntimePtyTextBatcher(REMOTE_TERMINAL_INPUT_FLUSH_MS, (text) => {
-    if (!sendUnacknowledgedInput(text)) {
-      holdUnsentInput(text)
+  const inputBatcher = createRemoteRuntimePtyTextBatcher(
+    REMOTE_TERMINAL_INPUT_FLUSH_MS,
+    (text) => {
+      if (!sendUnacknowledgedInput(text)) {
+        holdUnsentInput(text)
+      }
+    },
+    {
+      // Why: without the ack journal an accepted write's separate RPC could overtake an immediate key.
+      sendLeadingEdge: () =>
+        // A hold replaying through sendInputNow must not re-enter its own queue.
+        !recoveryInputHold.isHolding() &&
+        handle !== null &&
+        getCurrentMultiplexedStream(handle)?.acknowledgesInput() === true
     }
-  })
+  )
 
   function deferViewportForRecovery(claim: boolean): void {
     // Why: the replay sends the latest viewport; an older queued batch flushing after it would win.
@@ -3057,6 +3100,7 @@ export function createRemoteRuntimePtyTransport(
       viewport: subscribedViewport ?? undefined,
       inputSessionId: inputJournal.sessionId,
       reportsPaneVisibility: true,
+      outputCadence: desiredOutputCadence,
       callbacks: {
         onData: (data, meta) => {
           if (isCurrentSubscription()) {
@@ -3117,6 +3161,11 @@ export function createRemoteRuntimePtyTransport(
         onPausedOutputDropped: () => {
           if (isCurrentSubscription()) {
             storedCallbacks.onPausedOutputDropped?.()
+          }
+        },
+        onOutputGapRecovered: () => {
+          if (isCurrentSubscription()) {
+            storedCallbacks.onOutputGapRecovered?.()
           }
         },
         onSubscribeAcknowledged: (result) => {
@@ -3330,6 +3379,8 @@ export function createRemoteRuntimePtyTransport(
     multiplexedStream = nextStream
     multiplexedStreamHandle = subscribedHandle
     installedStream = nextStream
+    // Why: focus may have moved during the subscribe round-trip.
+    nextStream.setOutputCadence(desiredOutputCadence)
     setAttachmentReady(subscriptionAttached)
     if (subscriptionAttached) {
       resetRecoveryReplacementPolicy()
@@ -3527,6 +3578,7 @@ export function createRemoteRuntimePtyTransport(
     const expected = newTerminal
       ? recoveryInputHold.expectNewTerminal()
       : recoveryInputHold.expect(restoredInputEndpoint(options.sessionId))
+    bindExpectation = null
     let result: PtyConnectResult | undefined
     try {
       result = await connectPane(options)
@@ -3678,9 +3730,7 @@ export function createRemoteRuntimePtyTransport(
       }
       const freshLaunch = !resumeProviderSessionToSend ? opts.freshAgentLaunch : undefined
       const promptStatus = freshLaunch
-        ? lastVerifiedRuntimeStatus(
-            useAppStore.getState().runtimeStatusByEnvironmentId.get(createEnvironmentId)
-          )
+        ? lastVerifiedRuntimeStatus(readRuntimeStatuses().get(createEnvironmentId))
         : null
       const promptPlatform = authoritativeHostPlatform ?? promptStatus?.hostPlatform
       let promptPlan =
@@ -3727,7 +3777,7 @@ export function createRemoteRuntimePtyTransport(
         return result
       }
       const hostAuthorityCreate = async (epoch = connectLifecycleEpoch) => {
-        const keyboardOptions = await agentKeyboardOptions(createEnvironmentId)
+        const terminalOptions = await agentTerminalOptions(createEnvironmentId)
         const freshInputs =
           freshLaunch && launchAgentToSend
             ? await pairedAgentLaunchInputs({
@@ -3757,6 +3807,10 @@ export function createRemoteRuntimePtyTransport(
               resumeProviderSessionToSend
             )
           : undefined
+        const sourcePaneOptions =
+          ensureProviderSession && originOptions.resumeOrigin && resumeSourcePaneKey
+            ? await restoreSourcePaneOptions(createEnvironmentId, resumeSourcePaneKey)
+            : {}
         const result = await createWithUnknownOutcomeRecovery(
           'agent-session',
           (timeoutMs) =>
@@ -3766,8 +3820,9 @@ export function createRemoteRuntimePtyTransport(
                   'terminal.ensureAgentSession',
                   {
                     kind: 'explicit',
-                    ...keyboardOptions,
+                    ...terminalOptions,
                     ...originOptions,
+                    ...sourcePaneOptions,
                     worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
                     agent: launchAgentToSend!,
                     providerSession: ensureProviderSession,
@@ -3789,7 +3844,7 @@ export function createRemoteRuntimePtyTransport(
                   'terminal.createAgentSession',
                   withAgentSessionCreateOperationId(
                     {
-                      ...keyboardOptions,
+                      ...terminalOptions,
                       ...sectionTrustOptions,
                       ...(opts.trustWorktreeId && opts.cwd ? { startupCwd: opts.cwd } : {}),
                       worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
@@ -3917,7 +3972,7 @@ export function createRemoteRuntimePtyTransport(
             .catch(() => false)
             .then(async (promptDelivered) => {
               const { completeWebHostAgentLaunch } =
-                await import('@/lib/web-host-agent-launch-completion')
+                await import('@/lib/agent-session/launch/new-tab/web-host-agent-launch-completion')
               completeWebHostAgentLaunch({
                 agent: launchAgentToSend,
                 worktreeId,
@@ -4022,16 +4077,19 @@ export function createRemoteRuntimePtyTransport(
     attach(options) {
       settleSignInConnectWait()
       // Why: like the local attach, keys typed before it reach the terminal this pane names, never another.
-      recoveryInputHold.expect(
+      const expectation = recoveryInputHold.expect(
         opts.bufferInputUntilConnect && opts.releasePreconnectInput?.() !== false
           ? restoredInputEndpoint(options.existingPtyId)
           : null
       )
+      // Settled at bind: unsettled, a mismatched release re-arms the hold and swallows all later typing.
+      bindExpectation = expectation
       attachPane(options, false)
     },
 
     disconnect() {
       settleSignInConnectWait()
+      bindExpectation = null
       lifecycleEpoch += 1
       attachGeneration += 1
       discardPendingInput()
@@ -4069,6 +4127,7 @@ export function createRemoteRuntimePtyTransport(
       // Drop the processor gauge before detach callbacks/batcher flush can throw; the successor already owns the PTY.
       outputProcessor.disposePendingSideEffectGauge()
       settleSignInConnectWait()
+      bindExpectation = null
       lifecycleEpoch += 1
       attachGeneration += 1
       discardPendingInput()
@@ -4107,7 +4166,7 @@ export function createRemoteRuntimePtyTransport(
       return sendInputNow(data)
     },
 
-    // Why: query replies (CPR/DSR/DA/OSC) are read in raw mode with a short timeout; the 8ms debounce would miss it and echo the reply onto the prompt (#7329).
+    // Why: query replies (CPR/DSR/DA/OSC) are read in raw mode with a short timeout; the 8ms coalescing window would miss it and echo the reply onto the prompt (#7329).
     sendInputImmediate: (data: string): boolean => sendInputImmediateNow(data),
 
     sendInputAccepted(data, inputKind, options) {
@@ -4125,6 +4184,8 @@ export function createRemoteRuntimePtyTransport(
     ownsRecovery() {
       return !destroyed && !terminalEnded && recoveryBlocksIo()
     },
+
+    isHoldingInput: shouldHoldInput,
 
     hasUndeliveredInput() {
       return (
@@ -4163,6 +4224,13 @@ export function createRemoteRuntimePtyTransport(
         stream?.reportsPausedOutputDrops?.() === true
       )
       return supported
+    },
+
+    setOutputCadence(cadence: TerminalOutputCadence): void {
+      desiredOutputCadence = cadence
+      if (connected && handle) {
+        getCurrentMultiplexedStream(handle)?.setOutputCadence(cadence)
+      }
     },
 
     resize(cols: number, rows: number, meta): boolean {

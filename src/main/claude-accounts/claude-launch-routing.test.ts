@@ -2,19 +2,22 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ClaudeManagedAccount } from '../../shared/managed-account-types'
+import type { ClaudeManagedAccount } from '../../shared/agent-accounts/managed-account-types'
 import { resolveClaudeStructuredInvocation } from '../claude/structured/launch/claude-structured-launch-resolution'
 import { resolveClaudeStructuredLaunchHome } from '../claude/structured/launch/claude-structured-launch-home'
 import { resolveStructuredClaudeAccountHomePath } from '../runtime/agent-session/environment/structured-agent-account-home'
 import {
   installClaudeProfileRouter,
   withClaudeProfileTerminalEnv
-} from './claude-profile-installed-router'
-import { ClaudeProfileRouter, type ClaudeProfileRouterSettings } from './claude-profile-router'
-import { prepareLocalCommitMessageAgentEnv } from '../text-generation/commit-message-agent-environment'
-import { claudeStructuredAuthPolicyForSettings } from './claude-structured-auth-policy'
-import { applyClaudeEnvPatch } from './environment'
-import { withoutInheritedClaudeConfigDir } from '../claude/claude-config-dir-pin'
+} from './profiles/routing/claude-profile-installed-router'
+import {
+  ClaudeProfileRouter,
+  type ClaudeProfileRouterSettings
+} from './profiles/routing/claude-profile-router'
+import { prepareLocalCommitMessageAgentEnv } from '../text-generation/execution/commit-message-agent-environment'
+import { claudeStructuredAuthPolicyForSettings } from './runtime-auth/claude-structured-auth-policy'
+import { applyClaudeEnvPatch } from './runtime-auth/environment'
+import { withoutInheritedClaudeConfigDir } from '../claude/structured/launch/claude-config-dir-pin'
 
 const RECORDED_HOME = { variable: 'CLAUDE_CONFIG_DIR', path: '/recorded' }
 

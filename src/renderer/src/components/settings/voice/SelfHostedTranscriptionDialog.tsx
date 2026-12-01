@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { VoiceSettings } from '../../../../../shared/speech-types'
+import type { VoiceSettings } from '../../../../../shared/speech/speech-types'
 import { Button } from '../../ui/button'
 import {
   Dialog,

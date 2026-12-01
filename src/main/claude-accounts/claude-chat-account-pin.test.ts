@@ -2,28 +2,31 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { ClaudeManagedAccount } from '../../shared/managed-account-types'
-import { isAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/agent-session-account-home'
+import type { ClaudeManagedAccount } from '../../shared/agent-accounts/managed-account-types'
+import { isAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   decodePersistedAgentSessionRecord,
   encodeAgentSessionRecord
-} from '../../shared/agent-session/lifecycle/agent-session-record-stored-form'
-import { agentSessionRecordFixture } from '../native-chat/agent-session-record-test-fixture'
+} from '../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-record-test-fixture'
 import { isReadableAgentSessionStoreRecord } from '../runtime/agent-session/records/agent-session-store-row-rules'
-import { CreateIntentParams } from '../../shared/rpc-contract/structured-agent-session-params'
+import { CreateIntentParams } from '../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { resolveClaudeStructuredLaunchHome } from '../claude/structured/launch/claude-structured-launch-home'
-import { prepareClaudeLaunchAccount } from '../claude/claude-launch-account'
+import { prepareClaudeLaunchAccount } from '../claude/structured/launch/claude-launch-account'
 import { AgentSessionPreSpawnError } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { readClaudeChatAccount } from './claude-chat-account-view'
 import { resolveClaudeChatAccountPin } from './claude-chat-account-pin'
 import {
   installClaudeProfileRouter,
   withClaudeProfileTerminalEnv
-} from './claude-profile-installed-router'
+} from './profiles/routing/claude-profile-installed-router'
 import { readFileSync } from 'node:fs'
 import { resolveAgentStartupPlanInputs } from '../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import { AgentLaunchAccountEnv } from '../../shared/agent-launch/startup/agent-launch-account-env'
-import { ClaudeProfileRouter, type ClaudeProfileRouterSettings } from './claude-profile-router'
+import {
+  ClaudeProfileRouter,
+  type ClaudeProfileRouterSettings
+} from './profiles/routing/claude-profile-router'
 
 const roots: string[] = []
 afterEach(() => {

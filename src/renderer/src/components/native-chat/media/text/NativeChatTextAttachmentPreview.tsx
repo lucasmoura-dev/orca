@@ -8,22 +8,111 @@ import {
   DialogTitle,
   DialogDescription
 } from '@/components/ui/dialog'
-import { isWebClientLocation } from '@/lib/web-client-location'
-import { getIntlLocale, translate } from '@/i18n/i18n'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
-import { createAttachmentTextPreviewHook } from '../../../../../../shared/use-attachment-text-preview'
-import { ATTACHMENT_TEXT_COPY_MAX_BYTES } from '../../../../../../shared/attachment-text-source'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { createAttachmentTextPreviewHook } from '../../../../../../shared/attachment-text/use-attachment-text-preview'
+import {
+  ATTACHMENT_TEXT_COPY_MAX_BYTES,
+  type AttachmentTextSource
+} from '../../../../../../shared/attachment-text/attachment-text-source'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
 import { formatAttachmentPreviewError } from './native-chat-text-attachment-error'
 import { createChatAttachmentReader } from './native-chat-text-attachment-read'
-import { chatTextAttachmentName } from '../../../../../../shared/native-chat-text-attachment-references'
+import { chatTextAttachmentName } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 
 const useAttachmentTextPreview = createAttachmentTextPreviewHook({
   useState,
   useEffect,
   useCallback
 })
+
+async function exportTextAttachment({
+  action,
+  path,
+  source,
+  setBusy,
+  setError,
+  t
+}: {
+  action: 'copy' | 'save'
+  path: string
+  source: AttachmentTextSource
+  setBusy: (busy: boolean) => void
+  setError: (error: string) => void
+  t: Translate
+}): Promise<void> {
+  setError('')
+  if (source.disposed) {
+    return
+  }
+  setBusy(true)
+  try {
+    if (action === 'copy') {
+      const content = await source.copyText()
+      source.assertCurrent()
+      await window.api.ui.writeClipboardText(content)
+      source.assertCurrent()
+      toast.success(
+        t('components.native-chat.textAttachmentPreview.copiedContents', 'Copied contents')
+      )
+    } else if (isWebClientLocation()) {
+      const chunks: Uint8Array<ArrayBuffer>[] = []
+      for await (const bytes of source.bytes()) {
+        chunks.push(new Uint8Array(bytes))
+      }
+      source.assertCurrent()
+      const url = URL.createObjectURL(new Blob(chunks))
+      try {
+        const anchor = document.createElement('a')
+        anchor.href = url
+        anchor.download = path.split(/[\\/]/).at(-1) || 'attachment.txt'
+        source.assertCurrent()
+        anchor.click()
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 30_000)
+      }
+    } else {
+      const output = await window.api.fs.startDownloadedFile({
+        suggestedName: path.split(/[\\/]/).at(-1) || 'attachment.txt'
+      })
+      if (output.canceled) {
+        return
+      }
+      let finished = false
+      try {
+        for await (const bytes of source.bytes()) {
+          source.assertCurrent()
+          if (!bytes.length) {
+            continue
+          }
+          await window.api.fs.appendDownloadedFileChunk({
+            transferId: output.transferId,
+            contentBase64: btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))
+          })
+        }
+        source.assertCurrent()
+        await window.api.fs.finishDownloadedFile({ transferId: output.transferId })
+        finished = true
+      } finally {
+        if (!finished) {
+          await window.api.fs
+            .cancelDownloadedFile({ transferId: output.transferId })
+            .catch(() => {})
+        }
+      }
+    }
+  } catch (cause) {
+    if (!source.disposed) {
+      setError(cause instanceof Error ? cause.message : 'Unable to export attachment. Try again.')
+    }
+  } finally {
+    if (!source.disposed) {
+      setBusy(false)
+    }
+  }
+}
 
 export function NativeChatTextAttachmentPreview({
   path,
@@ -36,6 +125,8 @@ export function NativeChatTextAttachmentPreview({
   target: RuntimeClientTarget | null
   onClose: () => void
 }) {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
   useUiLanguageRevision()
   const read = useMemo(() => createChatAttachmentReader(target, text), [target, text])
   const { source, revision, busy, error, setError, setBusy, demand, retry } =
@@ -44,83 +135,11 @@ export function NativeChatTextAttachmentPreview({
     text === undefined
       ? chatTextAttachmentName(
           path,
-          translate('components.native-chat.composer.pastedTextLabel', 'Pasted text')
+          t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
         )
-      : translate('components.native-chat.composer.pastedTextLabel', 'Pasted text')
-  const run = async (action: 'copy' | 'save') => {
-    setError('')
-    if (source.disposed) {
-      return
-    }
-    setBusy(true)
-    try {
-      if (action === 'copy') {
-        const content = await source.copyText()
-        source.assertCurrent()
-        await window.api.ui.writeClipboardText(content)
-        source.assertCurrent()
-        toast.success(
-          translate(
-            'components.native-chat.textAttachmentPreview.copiedContents',
-            'Copied contents'
-          )
-        )
-      } else if (isWebClientLocation()) {
-        const chunks: Uint8Array<ArrayBuffer>[] = []
-        for await (const bytes of source.bytes()) {
-          chunks.push(new Uint8Array(bytes))
-        }
-        source.assertCurrent()
-        const url = URL.createObjectURL(new Blob(chunks))
-        try {
-          const anchor = document.createElement('a')
-          anchor.href = url
-          anchor.download = path.split(/[\\/]/).at(-1) || 'attachment.txt'
-          source.assertCurrent()
-          anchor.click()
-        } finally {
-          setTimeout(() => URL.revokeObjectURL(url), 30_000)
-        }
-      } else {
-        const output = await window.api.fs.startDownloadedFile({
-          suggestedName: path.split(/[\\/]/).at(-1) || 'attachment.txt'
-        })
-        if (output.canceled) {
-          return
-        }
-        let finished = false
-        try {
-          for await (const bytes of source.bytes()) {
-            source.assertCurrent()
-            if (!bytes.length) {
-              continue
-            }
-            await window.api.fs.appendDownloadedFileChunk({
-              transferId: output.transferId,
-              contentBase64: btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))
-            })
-          }
-          source.assertCurrent()
-          await window.api.fs.finishDownloadedFile({ transferId: output.transferId })
-          finished = true
-        } finally {
-          if (!finished) {
-            await window.api.fs
-              .cancelDownloadedFile({ transferId: output.transferId })
-              .catch(() => {})
-          }
-        }
-      }
-    } catch (cause) {
-      if (!source.disposed) {
-        setError(cause instanceof Error ? cause.message : 'Unable to export attachment. Try again.')
-      }
-    } finally {
-      if (!source.disposed) {
-        setBusy(false)
-      }
-    }
-  }
+      : t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
+  const run = (action: 'copy' | 'save') =>
+    exportTextAttachment({ action, path, source, setBusy, setError, t })
 
   const copyTooLarge = (source.size ?? 0) > ATTACHMENT_TEXT_COPY_MAX_BYTES
   return (
@@ -141,15 +160,13 @@ export function NativeChatTextAttachmentPreview({
           <DialogDescription>
             <span className="block truncate">
               {source.size === null
-                ? translate(
+                ? t(
                     'components.native-chat.textAttachmentPreview.textAttachment',
                     'Text attachment'
                   )
-                : translate(
-                    'components.native-chat.textAttachmentPreview.byteSize',
-                    '{{size}} bytes',
-                    { size: source.size.toLocaleString(getIntlLocale()) }
-                  )}
+                : t('components.native-chat.textAttachmentPreview.byteSize', '{{size}} bytes', {
+                    size: source.size.toLocaleString(intlLocale)
+                  })}
             </span>
           </DialogDescription>
         </DialogHeader>
@@ -160,10 +177,7 @@ export function NativeChatTextAttachmentPreview({
             disabled={busy || source.size === null || copyTooLarge}
             onClick={() => void run('copy')}
           >
-            {translate(
-              'components.native-chat.textAttachmentPreview.copyContents',
-              'Copy contents'
-            )}
+            {t('components.native-chat.textAttachmentPreview.copyContents', 'Copy contents')}
           </Button>
           <Button
             variant="outline"
@@ -171,7 +185,7 @@ export function NativeChatTextAttachmentPreview({
             disabled={busy || source.size === null}
             onClick={() => void run('save')}
           >
-            {translate('components.native-chat.textAttachmentPreview.saveFile', 'Save file')}
+            {t('components.native-chat.textAttachmentPreview.saveFile', 'Save file')}
           </Button>
           {busy ? (
             <Button
@@ -182,13 +196,13 @@ export function NativeChatTextAttachmentPreview({
                 onClose()
               }}
             >
-              {translate('common.cancel', 'Cancel')}
+              {t('common.cancel', 'Cancel')}
             </Button>
           ) : null}
         </div>
         {copyTooLarge ? (
           <p className="shrink-0 text-sm text-muted-foreground">
-            {translate(
+            {t(
               'components.native-chat.textAttachmentPreview.copyTooLarge',
               'This file is too large to copy. Save it instead.'
             )}
@@ -196,9 +210,9 @@ export function NativeChatTextAttachmentPreview({
         ) : null}
         {error ? (
           <div role="alert" className="shrink-0 text-sm">
-            <p>{formatAttachmentPreviewError(error)}</p>
+            <p>{formatAttachmentPreviewError(error, t)}</p>
             <Button variant="outline" size="sm" disabled={busy} onClick={retry}>
-              {translate('common.retry', 'Retry')}
+              {t('common.retry', 'Retry')}
             </Button>
           </div>
         ) : null}

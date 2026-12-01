@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path'
 import type { ClaudeAccountChoice } from '../../shared/claude-account-choice'
 import { claudeAccountPinEnvValue } from '../../shared/claude-account-pin-env'
-import { CLAUDE_PROFILE_POINTER_ENV } from '../../shared/claude-profile-routing'
-import type { ClaudeProfileRouter } from './claude-profile-router'
-import type { ClaudeEnvPatch } from './environment'
+import { CLAUDE_PROFILE_POINTER_ENV } from '../../shared/agent-accounts/claude/claude-profile-routing'
+import type { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
+import type { ClaudeEnvPatch } from './runtime-auth/environment'
 
 // Not an absolute path, so the pane's `claude` function refuses to run instead of using another account.
 const REMOVED_ACCOUNT_POINTER = 'orca-claude-account-removed'

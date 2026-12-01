@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
-import { useProviderAccountList } from '@/components/status-bar/use-provider-account-list'
+import { useAppStore } from '@/store/index'
+import { useProviderAccountList } from '@/components/status-bar/accounts/use-provider-account-list'
 import { emptyClaudeAccountsState } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import {
   resolveStructuredAgentSessionOwner,
   structuredAgentSessionTargetForHost
-} from '@/runtime/structured-agent-session-owner'
-import { structuredAgentSessionHostSupports } from '@/runtime/structured-agent-session-client'
-import { AGENT_SESSION_CREATE_CLAUDE_ACCOUNT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/agent-session-create-capabilities'
+} from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import { AGENT_SESSION_CREATE_CLAUDE_ACCOUNT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import type { ClaudeAccountChoice } from '../../../../../shared/claude-account-choice'
-import { CLAUDE_SYSTEM_DEFAULT_ACCOUNT_ID } from '../../../../../shared/repo-types'
+import { CLAUDE_SYSTEM_DEFAULT_ACCOUNT_ID } from '../../../../../shared/repository/repo-types'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 
 export type ClaudeLaunchAccountOption = {
   /** `system` or the account id. */

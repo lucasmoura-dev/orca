@@ -1,8 +1,11 @@
 import type { ClaudeAccountChoice, ClaudeAccountPin } from '../../shared/claude-account-choice'
-import type { GlobalSettings } from '../../shared/global-settings-types'
-import { CLAUDE_SYSTEM_DEFAULT_ACCOUNT_ID } from '../../shared/repo-types'
-import { claudeAccountRemoved } from './claude-profile-launch-errors'
-import { findClaudeAccount, getSelectedClaudeAccountIdForTarget } from './runtime-selection'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { CLAUDE_SYSTEM_DEFAULT_ACCOUNT_ID } from '../../shared/repository/repo-types'
+import { claudeAccountRemoved } from './profiles/routing/claude-profile-launch-errors'
+import {
+  findClaudeAccount,
+  getSelectedClaudeAccountIdForTarget
+} from './selection/runtime-selection'
 
 type ClaudeChatAccountSettings = Partial<
   Pick<

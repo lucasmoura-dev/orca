@@ -1,6 +1,6 @@
 import type React from 'react'
 import type { Editor } from '@tiptap/react'
-import type { MarkdownDocument } from '../../../../../../shared/filesystem-entry-types'
+import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { stripMarkdownExtension } from '../../markdown/documents/markdown-doc-links'
 
 export type DocLinkMenuState = {
@@ -49,7 +49,8 @@ export function syncDocLinkMenu(
   root: HTMLDivElement | null,
   setDocLinkMenu: React.Dispatch<React.SetStateAction<DocLinkMenuState | null>>
 ): void {
-  if (!root || editor.view.composing || !editor.isEditable) {
+  // Stays open while an IME composes; the composing text is already in the doc.
+  if (!root || !editor.isEditable) {
     setDocLinkMenu(null)
     return
   }

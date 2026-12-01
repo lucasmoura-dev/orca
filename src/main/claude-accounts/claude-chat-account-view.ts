@@ -1,8 +1,8 @@
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionClaudeAccountPin } from '../../shared/agent-session/lifecycle/agent-session-account-home'
+import { agentSessionClaudeAccountPin } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionClaudeAccount } from '../../shared/claude-account-choice'
-import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './claude-account-folder'
-import type { ClaudeProfileRouter } from './claude-profile-router'
+import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './sign-in/claude-account-folder'
+import type { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
 
 type ClaudeChatAccountRouter = Pick<
   ClaudeProfileRouter,

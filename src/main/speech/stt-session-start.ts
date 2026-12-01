@@ -1,12 +1,12 @@
-import { engineDictationLanguage } from '../../shared/dictation-language'
-import type { SpeechModelManifest } from '../../shared/speech-types'
+import { SPEECH_MODEL_NEEDS_UPDATE_ERROR } from '../../shared/speech/models/speech-model-retirement'
+import { engineDictationLanguage } from '../../shared/speech/models/dictation-language'
+import type { SpeechModelManifest } from '../../shared/speech/speech-types'
 import { getCatalogModel } from './model-catalog'
 import {
   OpenAiTranscriptionSession,
-  openAiTranscriptionEndpoint,
   selfHostedTranscriptionEndpoint
 } from './openai-transcription-client'
-import { readOpenAiSpeechApiKey } from './openai-api-key-store'
+import { resolveCloudTranscriptionTarget } from './cloud-transcription-target'
 import type { SttEventSink } from './stt-service'
 import {
   MAX_STT_SESSIONS,
@@ -23,20 +23,21 @@ import {
   teardownIdleSttEngine,
   teardownSttEngine
 } from './stt-session-stop'
-import { getSherpaModulePath, LOCAL_SPEECH_UNAVAILABLE_ERROR } from './stt-worker-paths'
+import { getSpeechEngineModulesDir, LOCAL_SPEECH_UNAVAILABLE_ERROR } from './stt-worker-paths'
 import {
   attachSttWorkerLifecycle,
   initializeSttWorker,
   waitForSttWorkerReady
 } from './stt-worker-startup'
-import { START_DICTATION_TIMEOUT_MS } from './stt-session-timeouts'
+import { START_DICTATION_TIMEOUT_MS } from '../../shared/speech/dictation/dictation-finish-deadlines'
 import { STT_WORKER_EXITED_ERROR } from './stt-worker-process'
+import { sileroVadModelPath } from './speech-vad-model'
 
 export async function startSttDictation(
   state: SttSessionState,
   modelId: string,
   sink: SttEventSink,
-  hotwordsFilePath?: string,
+  vocabulary: string[] = [],
   owner = 'desktop',
   language?: string
 ): Promise<void> {
@@ -51,7 +52,7 @@ export async function startSttDictation(
   }
   if (existing?.phase === 'stopping') {
     await existing.stopPromise
-    return startSttDictation(state, modelId, sink, hotwordsFilePath, owner, language)
+    return startSttDictation(state, modelId, sink, vocabulary, owner, language)
   }
 
   const manifest = getCatalogModel(modelId)
@@ -59,9 +60,9 @@ export async function startSttDictation(
     throw new Error(`Unknown model: ${modelId}`)
   }
   const config: SttRecognizerConfig | null =
-    manifest.provider === 'local'
-      ? { modelId, hotwordsFilePath, language: engineDictationLanguage(manifest, language) }
-      : null
+    manifest.provider !== 'local'
+      ? null
+      : { modelId, language: engineDictationLanguage(manifest, language) }
   if (state.sessions.size >= MAX_STT_SESSIONS) {
     throw new Error('dictation_session_limit')
   }
@@ -75,6 +76,7 @@ export async function startSttDictation(
     sink,
     config,
     modelId,
+    vocabulary,
     engine: null,
     cloud: null,
     phase: 'starting',
@@ -93,10 +95,13 @@ export async function startSttDictation(
       await requireModelReady(state, modelId)
       // A cloud dictation needs no recognizer; free one nobody else uses.
       await teardownIdleSttEngine(state)
-      session.cloud = new OpenAiTranscriptionSession(
+      // The self-hosted target is checked now so a bad URL fails the start, not the finish.
+      const selfHosted =
         manifest.provider === 'self-hosted'
           ? selfHostedTranscriptionEndpoint(state.readSelfHostedTranscription())
-          : openAiTranscriptionEndpoint(modelId, readOpenAiSpeechApiKey),
+          : null
+      session.cloud = new OpenAiTranscriptionSession(
+        () => selfHosted ?? resolveCloudTranscriptionTarget(modelId),
         engineDictationLanguage(manifest, language)
       )
     }
@@ -129,7 +134,11 @@ async function requireModelReady(state: SttSessionState, modelId: string): Promi
   const modelState = await state.modelManager.getModelState(modelId)
   if (modelState.status !== 'ready') {
     await teardownIdleSttEngine(state, modelId)
-    throw new Error(`Model not ready: ${modelState.status}`)
+    throw new Error(
+      modelState.needsUpdate
+        ? SPEECH_MODEL_NEEDS_UPDATE_ERROR
+        : `Model not ready: ${modelState.status}`
+    )
   }
 }
 
@@ -153,17 +162,32 @@ async function acquireSttEngine(
     const current = state.engine
     // Bound in the same step it is chosen, so an idle teardown never sees it unused.
     if (current && sameSttRecognizerConfig(current, config)) {
+      if (current.draining) {
+        await current.draining
+        continue
+      }
       clearSttIdleTeardownTimer(state)
-      session.engine = current
-      return current
+      return bindSttEngine(session, current)
     }
     if (!current) {
-      session.engine = spawnSttEngine(state, config, manifest)
-      return session.engine
+      return bindSttEngine(session, spawnSttEngine(state, config, manifest))
     }
     // No session uses a recognizer with another config, so it is idle.
     await teardownSttEngine(state, current)
   }
+}
+
+// The stream opens before this session can feed it, so all of its audio decodes with its vocabulary.
+function bindSttEngine(session: SttSession, engine: SttEngine): SttEngine {
+  session.engine = engine
+  if (session.vocabulary.length > 0) {
+    engine.worker.postMessage({
+      type: 'open',
+      streamId: session.streamId,
+      vocabulary: session.vocabulary
+    })
+  }
+  return engine
 }
 
 export function spawnSttEngine(
@@ -171,10 +195,12 @@ export function spawnSttEngine(
   config: SttRecognizerConfig,
   manifest: SpeechModelManifest
 ): SttEngine {
-  const sherpaModulePath = getSherpaModulePath()
-  if (!sherpaModulePath) {
+  const speechModulesDir = getSpeechEngineModulesDir()
+  if (!speechModulesDir) {
     throw new Error(LOCAL_SPEECH_UNAVAILABLE_ERROR)
   }
+  // A VAD fetched now reloads this engine once it is idle (SttService).
+  const vadModelPath = sileroVadModelPath(state.modelManager)
   clearSttIdleTeardownTimer(state)
   const worker = state.spawnWorker()
   const readyPromise = waitForSttWorkerReady(worker, START_DICTATION_TIMEOUT_MS)
@@ -196,6 +222,9 @@ export function spawnSttEngine(
     worker,
     detach,
     retired: false,
+    vadModelPath,
+    onUnloaded: [],
+    draining: null,
     ready: readyPromise.catch((error: unknown) => {
       failSttEngine(state, engine, STT_WORKER_EXITED_ERROR)
       throw error
@@ -205,15 +234,12 @@ export function spawnSttEngine(
   engine.ready.catch(() => undefined)
   state.engine = engine
   initializeSttWorker(worker, {
-    sherpaModulePath,
+    speechModulesDir,
     modelDir: state.modelManager.getModelDir(config.modelId),
-    modelType: manifest.type,
-    streaming: manifest.streaming,
     sampleRate: manifest.sampleRate,
     files: manifest.files ?? [],
-    hotwordsFilePath: config.hotwordsFilePath,
-    modelingUnit: manifest.modelingUnit,
-    language: config.language
+    language: config.language,
+    vadModelPath
   })
   return engine
 }

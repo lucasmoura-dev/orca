@@ -1,11 +1,11 @@
 import {
   supportsStructuredAgentSessionQuestionAnswers,
   supportsStructuredAgentSessionPromptCancel
-} from '@/runtime/structured-agent-session-client'
+} from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import {
   legacyAgentSessionSelectedOptionId,
   type AgentSessionPromptResponse
-} from '../../../../../shared/agent-session/agent-session-question-answer'
+} from '../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { AgentSessionPromptResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import type { StructuredAgentSessionAction } from '../session/structured/writes/use-structured-agent-session-mutate'
