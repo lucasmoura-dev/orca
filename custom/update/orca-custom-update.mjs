@@ -26,6 +26,7 @@ import {
   KEEP_BUILD_LOGS,
   KEEP_PROFILE_BACKUPS,
   MIN_APPIMAGE_BYTES,
+  NO_HOOKS,
   ORIGIN,
   RUNS_DIR,
   SOURCE_REPO,
@@ -331,7 +332,7 @@ async function merge(ctx) {
     }
   }
   if (conflicts.length === 0) {
-    await git(ctx, 'merge', ['commit', '--no-edit'])
+    await git(ctx, 'merge', ['commit', '--no-edit'], NO_HOOKS)
     ctx.result.mergeCommit = await git(ctx, 'merge', ['rev-parse', 'HEAD'])
     return { conflicts: [] }
   }

@@ -98,6 +98,9 @@ export function exec(
   })
 }
 
+// O lint-staged do husky sobre o diff inteiro do upstream estoura; o verify já cobre typecheck e testes.
+export const NO_HOOKS = { extraEnv: { HUSKY: '0' } }
+
 export async function git(ctx, step, args, options = {}) {
   const { stdout } = await exec(ctx, step, 'git', args, { tailBytes: 400000, ...options })
   return stdout.trim()

@@ -1,7 +1,16 @@
 // Etapa do Claude: resolve conflitos de merge ou falhas de verificação com o manifesto do custom.
 import { copyFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { BRANCH, CLAUDE_BIN, StepError, WORKTREE, exec, git, tailOfFile } from './shared.mjs'
+import {
+  BRANCH,
+  CLAUDE_BIN,
+  NO_HOOKS,
+  StepError,
+  WORKTREE,
+  exec,
+  git,
+  tailOfFile
+} from './shared.mjs'
 
 function buildPrompt(ctx, mode, failure) {
   const manifest =
@@ -150,7 +159,7 @@ export async function finishMergeAfterClaude(ctx) {
     )
   }
   await git(ctx, 'merge', ['add', '-A'])
-  await git(ctx, 'merge', ['commit', '--no-edit'])
+  await git(ctx, 'merge', ['commit', '--no-edit'], NO_HOOKS)
   ctx.result.mergeCommit = await git(ctx, 'merge', ['rev-parse', 'HEAD'])
 }
 
@@ -163,9 +172,14 @@ export async function commitClaudeFix(ctx, failure) {
     )
   }
   await git(ctx, 'claude', ['add', '-A'])
-  await git(ctx, 'claude', [
-    'commit',
-    '-m',
-    `fix(custom): adapt to upstream ${ctx.target} after ${failure.step} failure\n\nResolved by Claude during orca-custom-update ${ctx.runId}.`
-  ])
+  await git(
+    ctx,
+    'claude',
+    [
+      'commit',
+      '-m',
+      `fix(custom): adapt to upstream ${ctx.target} after ${failure.step} failure\n\nResolved by Claude during orca-custom-update ${ctx.runId}.`
+    ],
+    NO_HOOKS
+  )
 }
